@@ -57,15 +57,19 @@ func showPort(s *screen, port int, stop bool, ask func(string) bool) int {
 			code = 1
 			continue
 		}
-		if !stopUse(s, one, stop, ask) {
+		if !stopUse(s, one, uses, stop, ask) {
 			code = 1
 		}
+	}
+	if left, err := usersOf(port); err != nil || len(left) > 0 {
+		code = 1
 	}
 	return code
 }
 
-// stopUse stops a program and makes sure that the port is free.
-func stopUse(s *screen, u use, force bool, ask func(string) bool) bool {
+// stopUse stops a program and makes sure that it stays away. The programs that
+// had the port before are needed to recognise a new one.
+func stopUse(s *screen, u use, before []use, force bool, ask func(string) bool) bool {
 	err := terminate(u.process, false)
 	if err == nil && !waitClosed(u, stopWait) {
 		if !force && (ask == nil || !ask("It is still running. Force it to stop?")) {
@@ -97,7 +101,7 @@ func stopUse(s *screen, u use, force bool, ask func(string) bool) bool {
 			s.warn("%s is still using the port.", u.name)
 			return false
 		}
-		if one.pid != 0 && one.started.After(u.started) {
+		if isNew(one, before) {
 			s.warn("%s stopped, but %s took port %d right after.", u.name, one.title(), u.port)
 			if parent := clean(inspect(one.parent)); parent.name != "" {
 				s.say("It was started by %s (process %d). Stop that one instead, often by", parent.title(), parent.pid)
@@ -112,6 +116,15 @@ func stopUse(s *screen, u use, force bool, ask func(string) bool) bool {
 	}
 	s.good("Stopped. Port %d is free.", u.port)
 	return true
+}
+
+func isNew(u use, before []use) bool {
+	for _, one := range before {
+		if one.same(u.process) {
+			return false
+		}
+	}
+	return u.pid != 0
 }
 
 // waitClosed waits until the program doesn't have the port any more.

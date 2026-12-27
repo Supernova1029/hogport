@@ -188,6 +188,25 @@ func TestForcesStubbornPrograms(t *testing.T) {
 	}
 }
 
+func TestIsNew(t *testing.T) {
+	now := time.Now()
+	before := []use{{process: process{pid: 10, started: now}}}
+	for _, c := range []struct {
+		pid     int
+		started time.Time
+		want    bool
+	}{
+		{10, now, false},
+		{11, now, true}, // a Mac only gives whole seconds, so the times can be equal
+		{10, now.Add(time.Minute), true},
+		{0, time.Time{}, false},
+	} {
+		if got := isNew(use{process: process{pid: c.pid, started: c.started}}, before); got != c.want {
+			t.Errorf("%+v: got %v", c, got)
+		}
+	}
+}
+
 func TestHandsOff(t *testing.T) {
 	system := use{port: 445, process: process{pid: 900, name: "svchost", system: true}}
 	wsl := use{port: 3000, process: process{pid: 901, name: "wslrelay"}}

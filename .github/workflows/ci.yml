@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false # there are no dependencies to cache
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -o hogport-ci . && ./hogport-ci -all
+
+      - name: Recognise a Docker container
+        if: runner.os == 'Linux'
+        run: |
+          docker run -d --name my-site -p 8088:80 nginx:alpine
+          ./hogport-ci -stop 8088 | tee out.txt || true
+          grep -F "docker stop my-site" out.txt
+          docker stop my-site
+          ./hogport-ci 8088
+
+      - name: Recognise a port that Windows has reserved
+        if: runner.os == 'Windows'
+        run: |
+          netsh int ipv4 add excludedportrange protocol=tcp startport=45000 numberofports=10
+          ./hogport-ci 45003 | tee out.txt || true
+          grep -F "Windows has reserved it" out.txt
+          grep -F "45000 to 45009" out.txt

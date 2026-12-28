@@ -222,6 +222,19 @@ func TestHandsOff(t *testing.T) {
 	}
 }
 
+func TestStopSeveral(t *testing.T) {
+	one, _ := start(t, "server", "0", t.TempDir())
+	two, _ := start(t, "server", "0", t.TempDir())
+	if code := run([]string{"-stop", strconv.Itoa(one), strconv.Itoa(two)}); code != 0 {
+		t.Errorf("got %d", code)
+	}
+	for _, port := range []int{one, two} {
+		if now, _ := usersOf(port); len(now) != 0 {
+			t.Errorf("port %d is still in use", port)
+		}
+	}
+}
+
 func TestList(t *testing.T) {
 	folder := newProject(t)
 	uses := []use{

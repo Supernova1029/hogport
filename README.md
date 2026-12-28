@@ -55,10 +55,11 @@ go install github.com/Supernova1029/hogport@latest
 | `hogport -all` | Lists them all, with those of the system |
 | `hogport 3000` | Shows who uses the port, and offers to stop it |
 | `hogport -stop 3000` | Stops it without asking, for scripts |
+| `hogport 3000 5173` | Does the same for more than one port |
 
 You can also paste an address, like `hogport http://localhost:3000/`.
 
-For a port, the exit code is 0 if the port is free at the end, 1 if it is still in use, and 2 if something went wrong. So `hogport -stop 3000 && npm start` only starts when the port is free.
+For ports, the exit code is 0 if all are free at the end, 1 if one is still in use, and 2 if something went wrong. So `hogport -stop 3000 && npm start` only starts when the port is free.
 
 ## When stopping a program isn't the answer
 

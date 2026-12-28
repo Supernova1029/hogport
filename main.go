@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -22,15 +23,17 @@ const usage = `Hogport shows which program is using a port.
   hogport 3000         shows who uses port 3000, and offers to stop it
   hogport -stop 3000   stops it without asking
 
+You can give more than one port, like this: hogport -stop 3000 5173
+
   -version             shows the version
 
-For a port, it exits with 0 if the port is free at the end, 1 if it is still
-in use, and 2 if something went wrong.
+For ports, it exits with 0 if all are free at the end, 1 if one is still in
+use, and 2 if something went wrong.
 `
 
 type options struct {
 	all, stop, version, help bool
-	port                     int // 0 if none was given
+	ports                    []int
 }
 
 func main() {
@@ -51,7 +54,7 @@ func run(args []string) int {
 	case opts.version:
 		fmt.Println("hogport", version)
 		return 0
-	case opts.port == 0:
+	case len(opts.ports) == 0:
 		uses, err := portsInUse()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "Couldn't read the ports in use:", err)
@@ -64,7 +67,11 @@ func run(args []string) int {
 	if info, err := os.Stdin.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 && screen.terminal {
 		ask = askOn(os.Stdin, os.Stdout)
 	}
-	return showPort(screen, opts.port, opts.stop, ask)
+	code := 0
+	for _, port := range opts.ports {
+		code = max(code, showPort(screen, port, opts.stop, ask))
+	}
+	return code
 }
 
 func parseArgs(args []string) (options, error) {
@@ -83,17 +90,16 @@ func parseArgs(args []string) (options, error) {
 			if strings.HasPrefix(arg, "-") {
 				return opts, fmt.Errorf("there is no option %s. See hogport -help", arg)
 			}
-			if opts.port != 0 {
-				return opts, fmt.Errorf("give one port at a time, like this: hogport 3000")
-			}
 			port, err := parsePort(arg)
 			if err != nil {
 				return opts, err
 			}
-			opts.port = port
+			if !slices.Contains(opts.ports, port) {
+				opts.ports = append(opts.ports, port)
+			}
 		}
 	}
-	if opts.stop && opts.port == 0 {
+	if opts.stop && len(opts.ports) == 0 {
 		return opts, fmt.Errorf("say which port to stop, like this: hogport -stop 3000")
 	}
 	return opts, nil

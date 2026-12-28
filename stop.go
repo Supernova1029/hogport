@@ -103,9 +103,8 @@ func stopUse(s *screen, u use, before []use, force bool, ask func(string) bool) 
 		}
 		if isNew(one, before) {
 			s.warn("%s stopped, but %s took port %d right after.", u.name, one.title(), u.port)
-			if parent := clean(inspect(one.parent)); parent.name != "" {
-				s.say("It was started by %s (process %d). Stop that one instead, often by", parent.title(), parent.pid)
-				s.say("pressing Ctrl+C in the terminal it runs in.")
+			for _, line := range restartAdvice(one.process, clean(inspect(one.parent))) {
+				s.say("%s", line)
 			}
 			return false
 		}
@@ -116,6 +115,26 @@ func stopUse(s *screen, u use, before []use, force bool, ask func(string) bool) 
 	}
 	s.good("Stopped. Port %d is free.", u.port)
 	return true
+}
+
+// restartAdvice says how to stop a program that was started again by parent.
+func restartAdvice(p, parent process) []string {
+	switch {
+	case parent.name == "" || parent.started.After(p.started.Add(2*time.Second)):
+		// The parent has ended. If it seems to be younger than its child, its
+		// number was given to another program.
+		return nil
+	case parent.system && runtime.GOOS == "linux":
+		return []string{"The system started it again, so it is probably a service. To see which:", fmt.Sprintf("systemctl status %d", p.pid)}
+	case parent.system && runtime.GOOS == "darwin":
+		return []string{"The system started it again, so it is probably a service. If you installed", "it with Homebrew, see: brew services list"}
+	case parent.system:
+		return []string{"The system started it again, so it is probably a service. Stop it in the", "Services app of Windows."}
+	}
+	return []string{
+		fmt.Sprintf("It was started by %s (process %d). Stop that one instead, often by", parent.title(), parent.pid),
+		"pressing Ctrl+C in the terminal it runs in.",
+	}
 }
 
 func isNew(u use, before []use) bool {

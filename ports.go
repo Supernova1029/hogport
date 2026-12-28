@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -42,6 +43,20 @@ func portsInUse() ([]use, error) {
 	if err != nil {
 		return nil, err
 	}
+	return identify(found), nil
+}
+
+// usersOf lists who uses one port. It leaves the other programs alone, as
+// looking them all up takes seconds on a Mac.
+func usersOf(port int) ([]use, error) {
+	found, err := listeners()
+	if err != nil {
+		return nil, err
+	}
+	return identify(slices.DeleteFunc(found, func(one listener) bool { return one.port != port })), nil
+}
+
+func identify(found []listener) []use {
 	uses := group(found)
 	known := map[int]process{}
 	for i := range uses {
@@ -54,18 +69,7 @@ func portsInUse() ([]use, error) {
 		}
 		uses[i].process = known[pid]
 	}
-	return uses, nil
-}
-
-func usersOf(port int) ([]use, error) {
-	all, err := portsInUse()
-	var uses []use
-	for _, one := range all {
-		if one.port == port {
-			uses = append(uses, one)
-		}
-	}
-	return uses, err
+	return uses
 }
 
 // group joins the listeners of one program on one port. Most programs listen

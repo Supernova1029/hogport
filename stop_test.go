@@ -235,6 +235,25 @@ func TestStopSeveral(t *testing.T) {
 	}
 }
 
+func TestRestartAdvice(t *testing.T) {
+	now := time.Now()
+	child := process{pid: 20, name: "node", started: now}
+	nodemon := process{pid: 10, name: "nodemon", started: now.Add(-time.Hour)}
+	if text := strings.Join(restartAdvice(child, nodemon), " "); !strings.Contains(text, "nodemon (process 10)") {
+		t.Errorf("nodemon: %s", text)
+	}
+	system := process{pid: 1, name: "systemd", system: true, started: now.Add(-time.Hour)}
+	if text := strings.Join(restartAdvice(child, system), " "); !strings.Contains(text, "service") || strings.Contains(text, "Stop that one") {
+		t.Errorf("the system: %s", text)
+	}
+	younger := process{pid: 10, name: "chrome", started: now.Add(time.Minute)}
+	for _, parent := range []process{younger, {}} {
+		if advice := restartAdvice(child, parent); advice != nil {
+			t.Errorf("%+v: %s", parent, advice)
+		}
+	}
+}
+
 func TestList(t *testing.T) {
 	folder := newProject(t)
 	uses := []use{

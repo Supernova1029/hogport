@@ -83,6 +83,25 @@ func inspect(pid int) process {
 	return p
 }
 
+// serviceOf returns the service of systemd that a program is, if it is one.
+func serviceOf(p process) string {
+	text, _ := os.ReadFile("/proc/" + strconv.Itoa(p.pid) + "/cgroup")
+	name := parseCgroup(string(text))
+	if name == "" || p.path == "" {
+		return ""
+	}
+	// A service can also start other programs, like a shell for its user.
+	// It is the service itself if systemd started it, or a copy of it.
+	for p.parent > 1 {
+		parent := inspect(p.parent)
+		if parent.path != p.path {
+			return ""
+		}
+		p = parent
+	}
+	return name
+}
+
 func bootTime() time.Time {
 	text, _ := os.ReadFile("/proc/stat")
 	_, after, _ := strings.Cut(string(text), "\nbtime ")

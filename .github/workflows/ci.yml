@@ -37,6 +37,27 @@ jobs:
           docker stop my-site
           ./hogport-ci 8088
 
+      - name: Recognise a service of systemd
+        if: runner.os == 'Linux'
+        run: |
+          sudo systemctl start nginx
+          sudo ./hogport-ci -stop 80 | tee out.txt || true
+          grep -F "sudo systemctl stop nginx" out.txt
+          systemctl is-active nginx
+          sudo systemctl stop nginx
+          ./hogport-ci 80
+
+      - name: Recognise a Windows service
+        if: runner.os == 'Windows'
+        run: |
+          service=$(powershell -Command "(Get-Service postgresql*).Name" | tr -d '\r')
+          powershell -Command "Set-Service $service -StartupType Manual; Start-Service $service"
+          for try in $(seq 20); do ./hogport-ci 5432 > /dev/null || break; sleep 1; done
+          ./hogport-ci -stop 5432 | tee out.txt || true
+          grep -F "net stop \"$service\"" out.txt
+          net stop "$service"
+          ./hogport-ci 5432
+
       - name: Recognise a port that Windows has reserved
         if: runner.os == 'Windows'
         run: |

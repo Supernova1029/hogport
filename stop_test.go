@@ -213,12 +213,27 @@ func TestHandsOff(t *testing.T) {
 	docker := use{port: 1, process: process{pid: 902, name: "com.docker.backend"}}
 	other := use{port: 1}
 	for _, one := range []use{system, wsl, docker, other} {
-		if reason, advice := handsOff(one); reason == "" || len(advice) == 0 {
+		if reason, advice := handsOff(one, ""); reason == "" || len(advice) == 0 {
 			t.Errorf("%+v can be stopped", one)
 		}
 	}
-	if reason, _ := handsOff(use{port: 3000, process: process{pid: 903, name: "node"}}); reason != "" {
+	if reason, _ := handsOff(use{port: 3000, process: process{pid: 903, name: "node"}}, ""); reason != "" {
 		t.Errorf("node can't be stopped: %s", reason)
+	}
+	reason, advice := handsOff(use{port: 5432, process: process{pid: 904, name: "postgres", system: true}}, "postgresql-17")
+	if !strings.Contains(reason, "service postgresql-17") || !strings.Contains(strings.Join(advice, " "), "stop") {
+		t.Errorf("a service: %s %s", reason, advice)
+	}
+}
+
+func TestServersOfATerminalAreNoService(t *testing.T) {
+	port, _ := start(t, "server", "0", t.TempDir())
+	uses, _ := usersOf(port)
+	if len(uses) != 1 {
+		t.Fatalf("got %+v", uses)
+	}
+	if name := serviceOf(uses[0].process); name != "" {
+		t.Errorf("got %q", name)
 	}
 }
 

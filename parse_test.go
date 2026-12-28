@@ -144,6 +144,35 @@ func TestSplitCommand(t *testing.T) {
 	}
 }
 
+func TestParseCgroup(t *testing.T) {
+	for text, want := range map[string]string{
+		"0::/system.slice/nginx.service\n":                                                "nginx",
+		"0::/system.slice/system-postgresql.slice/postgresql@16-main.service\n":           "postgresql@16-main",
+		"12:pids:/system.slice/a.service\n1:name=systemd:/system.slice/a.service\n0::/\n": "a",
+		"0::/system.slice/docker-0123.scope\n":                                            "",
+		"0::/user.slice/user-1000.slice/user@1000.service/app.slice/konsole.service\n":    "",
+		"0::/\n": "",
+		"":       "",
+	} {
+		if got := parseCgroup(text); got != want {
+			t.Errorf("%q: got %q", text, got)
+		}
+	}
+}
+
+func TestProgramIn(t *testing.T) {
+	for command, want := range map[string]string{
+		`"C:\Program Files\PostgreSQL\17\bin\pg_ctl.exe" runservice -N "postgresql"`: `C:\Program Files\PostgreSQL\17\bin\pg_ctl.exe`,
+		`C:\Program Files\My App\app.EXE -x`:                                         `C:\Program Files\My App\app.EXE`,
+		`C:\tools\server run`:                                                        `C:\tools\server`,
+		"":                                                                           "",
+	} {
+		if got := programIn(command); got != want {
+			t.Errorf("%q: got %q", command, got)
+		}
+	}
+}
+
 func TestClean(t *testing.T) {
 	got := clean(process{name: "no\x1b[31mde\u202e", command: "a\n  b\tc"})
 	if got.name != "no[31mde" || got.command != "a b c" {

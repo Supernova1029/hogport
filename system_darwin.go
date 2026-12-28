@@ -37,4 +37,6 @@ func inspect(pid int) process {
 	return p
 }
 
+func serviceOf(process) string { return "" }
+
 func reservedRange(int) (from, to int, found bool) { return 0, 0, false }

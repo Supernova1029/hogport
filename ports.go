@@ -97,6 +97,33 @@ func group(found []listener) []use {
 	return uses
 }
 
+// original returns the process that u is a copy of, or u itself. Servers like
+// nginx start copies of themselves, that all use the same port.
+func (u use) original(uses []use) int {
+	for i := 0; i < len(uses); i++ { // no chain is longer than this
+		at := slices.IndexFunc(uses, func(one use) bool {
+			return one.port == u.port && one.pid == u.parent && one.pid != 0 && one.name == u.name && one.path == u.path
+		})
+		if at < 0 {
+			break
+		}
+		u = uses[at]
+	}
+	return u.pid
+}
+
+// splitCopies takes the copies of a program apart from the originals.
+func splitCopies(uses []use) (originals, copies []use) {
+	for _, one := range uses {
+		if one.original(uses) == one.pid {
+			originals = append(originals, one)
+		} else {
+			copies = append(copies, one)
+		}
+	}
+	return originals, copies
+}
+
 // openToNetwork reports whether other computers can try to connect.
 func (u use) openToNetwork() bool {
 	for _, address := range u.addresses {

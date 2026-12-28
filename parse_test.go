@@ -180,6 +180,24 @@ func TestClean(t *testing.T) {
 	}
 }
 
+func TestSplitCopies(t *testing.T) {
+	originals, copies := splitCopies([]use{
+		{port: 80, process: process{pid: 12, parent: 11, name: "nginx"}}, // numbers can start again, so a copy can come first
+		{port: 80, process: process{pid: 30, parent: 1, name: "nginx"}},
+		{port: 80, process: process{pid: 11, parent: 30, name: "nginx"}},
+		{port: 81, process: process{pid: 13, parent: 30, name: "nginx"}}, // another port
+		{port: 80, process: process{pid: 14, parent: 30, name: "node"}},  // another program
+		{port: 80},
+		{port: 80},
+	})
+	if len(originals) != 5 || len(copies) != 2 || copies[0].pid != 12 || copies[1].pid != 11 {
+		t.Errorf("got %+v and %+v", originals, copies)
+	}
+	if got := copies[0].original(append(originals, copies...)); got != 30 {
+		t.Errorf("the original is %d", got)
+	}
+}
+
 func TestGroup(t *testing.T) {
 	uses := group([]listener{
 		{8080, netip.IPv4Unspecified(), 5},

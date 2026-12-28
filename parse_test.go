@@ -13,19 +13,20 @@ func TestParseArgs(t *testing.T) {
 		"":                          {},
 		"-all":                      {all: true},
 		"--all":                     {all: true},
-		"3000":                      {port: 3000},
-		":3000":                     {port: 3000},
-		"localhost:3000":            {port: 3000},
-		"[::1]:3000":                {port: 3000},
-		"http://localhost:3000/a?b": {port: 3000},
-		"-stop 3000":                {port: 3000, stop: true},
-		"3000 --stop":               {port: 3000, stop: true},
+		"3000":                      {ports: []int{3000}},
+		":3000":                     {ports: []int{3000}},
+		"localhost:3000":            {ports: []int{3000}},
+		"[::1]:3000":                {ports: []int{3000}},
+		"http://localhost:3000/a?b": {ports: []int{3000}},
+		"-stop 3000":                {ports: []int{3000}, stop: true},
+		"3000 --stop":               {ports: []int{3000}, stop: true},
+		"3000 :5173 -stop 3000":     {ports: []int{3000, 5173}, stop: true},
 	} {
-		if got, err := parseArgs(strings.Fields(text)); err != nil || got != want {
+		if got, err := parseArgs(strings.Fields(text)); err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%q: got %+v, %v", text, got, err)
 		}
 	}
-	for _, text := range []string{"0", "65536", "-1", "node", "3000 4000", "-stop", "-kill 3000", "30 00", "http://localhost"} {
+	for _, text := range []string{"0", "65536", "-1", "node", "3000 node", "-stop", "-kill 3000", "30 00", "http://localhost"} {
 		if got, err := parseArgs(strings.Fields(text)); err == nil {
 			t.Errorf("%q was accepted as %+v", text, got)
 		}

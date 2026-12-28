@@ -29,10 +29,26 @@ func TestMain(m *testing.M) {
 	case "stubborn":
 		signal.Ignore(syscall.SIGTERM)
 	}
+	if part == "copy" {
+		time.Sleep(20 * time.Second) // it doesn't notice that the original stops
+		os.Exit(0)
+	}
 	listener, err := net.Listen("tcp", "127.0.0.1:"+port)
 	if err != nil {
 		fmt.Println(err)
 		os.Exit(1)
+	}
+	if part == "original" {
+		socket, _ := listener.(*net.TCPListener).File()
+		for i := 0; i < 2; i++ {
+			copied := exec.Command(os.Args[0])
+			copied.Env = append(os.Environ(), "HOGPORT_PART=copy")
+			copied.ExtraFiles = []*os.File{socket}
+			if err := copied.Start(); err != nil {
+				fmt.Println(err)
+				os.Exit(1)
+			}
+		}
 	}
 	fmt.Println(listener.Addr().(*net.TCPAddr).Port)
 	io.Copy(io.Discard, os.Stdin) // ends together with whoever started it
@@ -185,6 +201,30 @@ func TestForcesStubbornPrograms(t *testing.T) {
 	}
 	if code, text := show(port, true, nil); code != 0 {
 		t.Errorf("by force: %d, %s", code, text)
+	}
+}
+
+func TestStopsCopiesToo(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("programs on Windows don't share a port like this")
+	}
+	port, _ := start(t, "original", "0", t.TempDir())
+	if uses, _ := usersOf(port); len(uses) != 3 {
+		t.Fatalf("got %+v", uses)
+	}
+	code, text := show(port, false, nil)
+	if code != 1 || strings.Count(text, "is used by") != 1 || !strings.Contains(text, "and 2 more") {
+		t.Errorf("got %d, %s", code, text)
+	}
+	asked := 0
+	if code, _ := show(port, false, func(string) bool { asked++; return false }); code != 1 || asked != 1 {
+		t.Errorf("after a no: %d, asked %d times", code, asked)
+	}
+	if code, text := show(port, true, nil); code != 0 {
+		t.Errorf("got %d, %s", code, text)
+	}
+	if uses, _ := usersOf(port); len(uses) != 0 {
+		t.Errorf("still there: %+v", uses)
 	}
 }
 

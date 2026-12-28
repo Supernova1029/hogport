@@ -43,6 +43,7 @@ jobs:
           sudo systemctl start nginx
           sudo ./hogport-ci -stop 80 | tee out.txt || true
           grep -F "sudo systemctl stop nginx" out.txt
+          test "$(grep -c "is used by" out.txt)" = 1 # though nginx has many processes
           systemctl is-active nginx
           sudo systemctl stop nginx
           ./hogport-ci 80

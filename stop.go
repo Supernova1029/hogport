@@ -38,30 +38,41 @@ func showPort(s *screen, port int, stop bool, ask func(string) bool) int {
 	}
 
 	code := 0
-	for _, one := range uses {
-		s.describe(one)
+	left := map[int]bool{} // programs that weren't stopped
+	originals, copies := splitCopies(uses)
+	for i, one := range append(originals, copies...) {
+		count := 0
+		if i < len(originals) {
+			for _, other := range copies {
+				if other.original(uses) == one.pid {
+					count++
+				}
+			}
+		} else if left[one.original(uses)] || waitClosed(one, 0) {
+			continue // copies normally stop together with the original
+		}
+		s.describe(one, count)
 		if reason, advice := handsOff(one, serviceOf(one.process)); reason != "" {
 			s.say("%s", reason)
 			for _, line := range advice {
 				s.say("%s", line)
 			}
-			code = 1
+			left[one.pid] = true
 			continue
 		}
 		if !stop && ask == nil {
 			s.say("To stop it: hogport -stop %d", port)
-			code = 1
+			left[one.pid] = true
 			continue
 		}
-		if !stop && !ask("Stop it?") {
-			code = 1
-			continue
-		}
-		if !stopUse(s, one, uses, stop, ask) {
-			code = 1
+		if !stop && !ask("Stop it?") || !stopUse(s, one, uses, stop, ask) {
+			left[one.pid] = true
 		}
 	}
-	if left, err := usersOf(port); err != nil || len(left) > 0 {
+	if len(left) > 0 {
+		code = 1
+	}
+	if now, err := usersOf(port); err != nil || len(now) > 0 {
 		code = 1
 	}
 	return code
@@ -148,7 +159,7 @@ func isNew(u use, before []use) bool {
 
 // waitClosed waits until the program doesn't have the port any more.
 func waitClosed(u use, patience time.Duration) bool {
-	for end := time.Now().Add(patience); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+	for end := time.Now().Add(patience); ; time.Sleep(100 * time.Millisecond) {
 		found, err := listeners()
 		if err != nil {
 			return false
@@ -160,8 +171,10 @@ func waitClosed(u use, patience time.Duration) bool {
 		if !still {
 			return true
 		}
+		if !time.Now().Before(end) {
+			return false
+		}
 	}
-	return false
 }
 
 // handsOff gives a reason not to stop a program, and what to do instead. The

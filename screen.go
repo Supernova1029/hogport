@@ -43,8 +43,9 @@ func (s *screen) warn(format string, args ...any) {
 
 func (s *screen) end() { fmt.Fprintln(s.out) }
 
-// describe shows all about one use of a port.
-func (s *screen) describe(u use) {
+// describe shows all about one use of a port, and how many copies of the
+// program use it too.
+func (s *screen) describe(u use, copies int) {
 	fmt.Fprintln(s.out)
 	if u.pid == 0 {
 		s.say("%s", s.paint("1", fmt.Sprintf("Port %d is in use.", u.port)))
@@ -67,13 +68,18 @@ func (s *screen) describe(u use) {
 	} else {
 		s.say("Open to   this computer only")
 	}
-	s.say("Process   %d", u.pid)
+	if copies > 0 {
+		s.say("Process   %d, and %d more that it started", u.pid, copies)
+	} else {
+		s.say("Process   %d", u.pid)
+	}
 	fmt.Fprintln(s.out)
 }
 
 // list shows all ports: those of projects first, as they are what people
 // look for, and those of the system only if asked.
 func (s *screen) list(uses []use, all bool) {
+	uses, _ = splitCopies(uses)
 	var projects, others, system []use
 	for _, one := range uses {
 		switch {

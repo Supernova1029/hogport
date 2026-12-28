@@ -104,7 +104,21 @@ func TestTitle(t *testing.T) {
 		{"node", `"node" "C:\sonar\node_modules\.bin\\..\vite\bin\vite.js" --port 5173`, "node (vite)"},
 		{"node", "node /home/me/app/node_modules/.bin/next dev", "node (next)"},
 		{"node", "node /app/node_modules/@angular/cli/bin/ng.js serve", "node (@angular/cli)"},
-		{"node", "node server.js", "node"},
+		{"node", "node /app/node_modules/.pnpm/vite@5.4.0/node_modules/vite/bin/vite.js", "node (vite)"},
+		{"node", "node /app/node_modules/.pnpm/@angular+cli@18.0.0/node_modules/@angular/cli/bin/ng.js serve", "node (@angular/cli)"},
+		{"node", "node /Users/me/my shop/node_modules/vite/bin/vite.js", "node (vite)"}, // on a Mac
+		{"node", "node server.js", "node (server.js)"},
+		{"node", `"C:\Program Files\nodejs\node.exe" --watch "C:\my shop\src\Server.TS" 3000`, "node (Server.TS)"},
+		{"node", "node --require /app/node_modules/tsx/dist/preflight.cjs --import file:///app/node_modules/tsx/dist/loader.mjs api.ts", "node (api.ts)"},
+		{"node", "next-server (v15.1.0)", "node (next-server)"},
+		{"node", `node -e "require('/app/node_modules/vite')"`, "node"},
+		{"node", "node", "node"},
+		{"node", "", "node"},
+		{"python", "python manage.py runserver -m x", "python (manage.py)"},
+		{"python", `python -X dev "C:\my api\app.py"`, "python (app.py)"},
+		{"python3.12", "/srv/venv/bin/python /srv/venv/bin/uvicorn main:app", "python3.12 (uvicorn)"},
+		{"python", `C:\venv\Scripts\python.exe "C:\venv\Scripts\flask.exe" run`, "python (flask)"},
+		{"python", `python -c "import a.py" -m x`, "python"},
 		{"python3.12", "python3 -m http.server 8000", "python3.12 (http.server)"},
 		{"java", `java -Xmx1g -jar C:\tools\server.jar`, "java (server.jar)"},
 		{"steam", "steam -m x", "steam"},
@@ -113,6 +127,20 @@ func TestTitle(t *testing.T) {
 		if got := (process{name: c.name, command: c.command}).title(); got != c.want {
 			t.Errorf("%q: got %q, want %q", c.command, got, c.want)
 		}
+	}
+}
+
+func TestSplitCommand(t *testing.T) {
+	args := []string{"node", "/home/me/my shop/server.js", "", "--port=1"}
+	command := joinCommand(args)
+	if want := `node "/home/me/my shop/server.js" "" --port=1`; command != want {
+		t.Errorf("joined: %s", command)
+	}
+	if got := splitCommand("  " + command + " "); !reflect.DeepEqual(got, args) {
+		t.Errorf("split: %q", got)
+	}
+	if got := splitCommand(""); len(got) != 0 {
+		t.Errorf("nothing: %q", got)
 	}
 }
 

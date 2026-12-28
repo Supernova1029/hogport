@@ -161,9 +161,12 @@ func (p process) project() string {
 }
 
 var (
-	slashes      = regexp.MustCompile(`[/\\]+`)
-	nodePackage  = regexp.MustCompile(`node_modules/(?:\.bin/(?:\.\./)?)?(@[^/\s"]+/[^/\s"]+|[^/\s"]+)`)
-	pythonModule = regexp.MustCompile(`\s-m\s+([\w.]+)`)
+	slashes = regexp.MustCompile(`[/\\]+`)
+	// The last node_modules in a path is the one that counts: pnpm has
+	// node_modules/.pnpm/vite@5.4.0/node_modules/vite.
+	nodePackage  = regexp.MustCompile(`node_modules/(?:[^\s"]*/node_modules/)?(?:\.bin/(?:\.\./)?)?(@[^/\s"]+/[^/\s"]+|[^/\s"]+)`)
+	nodeScript   = regexp.MustCompile(`(?i)([^/]+\.[cm]?[jt]sx?)$`)
+	pythonScript = regexp.MustCompile(`(?i)([^/]+\.pyw?)$|/(?:bin|scripts)/([^/]+?)(?:\.exe)?$`)
 	javaArchive  = regexp.MustCompile(`([^/\s"]+\.jar)\b`)
 )
 
@@ -176,21 +179,84 @@ func (p process) title() string {
 	base := strings.ToLower(p.name)
 	runs := ""
 	command := slashes.ReplaceAllString(p.command, "/")
-	pick := func(pattern *regexp.Regexp) {
-		if match := pattern.FindStringSubmatch(command); match != nil {
-			runs = match[1]
-		}
-	}
 	switch {
 	case strings.HasPrefix(base, "node"):
-		pick(nodePackage)
+		runs = nodeRuns(command)
 	case strings.HasPrefix(base, "python"):
-		pick(pythonModule)
+		runs = pythonRuns(command)
 	case strings.HasPrefix(base, "java"):
-		pick(javaArchive)
+		runs = firstMatch(javaArchive, command)
 	}
 	if runs == "" {
 		return p.name
 	}
 	return p.name + " (" + runs + ")"
+}
+
+// nodeRuns finds the package or script that node runs.
+func nodeRuns(command string) string {
+	args := splitCommand(command)
+	if len(args) == 0 {
+		return ""
+	}
+	// Some programs replace their command with a name, like next-server.
+	if !strings.Contains(args[0], "/") && !strings.HasPrefix(strings.ToLower(args[0]), "node") {
+		return args[0]
+	}
+	script, option := firstArgument(args[1:], "-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions")
+	if option == "-e" || option == "--eval" || option == "-p" || option == "--print" {
+		return ""
+	}
+	if found := firstMatch(nodePackage, script); found != "" {
+		return found
+	}
+	if found := firstMatch(nodeScript, script); found != "" {
+		return found
+	}
+	// A Mac doesn't say where an argument ends, so a path with a space in it
+	// looks like two.
+	return firstMatch(nodePackage, command)
+}
+
+// pythonRuns finds the module or script that Python runs.
+func pythonRuns(command string) string {
+	args := splitCommand(command)
+	if len(args) == 0 {
+		return ""
+	}
+	script, option := firstArgument(args[1:], "-X", "-W")
+	switch option {
+	case "-m":
+		return script
+	case "-c":
+		return ""
+	}
+	return firstMatch(pythonScript, script)
+}
+
+// firstArgument returns the first argument that isn't an option, and the
+// option right before it. It skips the values of the options in withValue.
+func firstArgument(args []string, withValue ...string) (argument, option string) {
+	for i := 0; i < len(args); i++ {
+		switch {
+		case !strings.HasPrefix(args[i], "-"):
+			return args[i], option
+		case slices.Contains(withValue, args[i]):
+			i++
+			option = ""
+		default:
+			option = args[i]
+		}
+	}
+	return "", option
+}
+
+// firstMatch returns the first group of a pattern that matched something.
+func firstMatch(pattern *regexp.Regexp, text string) string {
+	for i, group := range pattern.FindStringSubmatch(text) {
+		if i > 0 && group != "" {
+			return group
+		}
+	}
+	return ""
 }

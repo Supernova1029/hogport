@@ -71,7 +71,11 @@ func inspect(pid int) process {
 	}
 	p.folder, _ = os.Readlink(proc + "/cwd")
 	command, _ := os.ReadFile(proc + "/cmdline")
-	p.command = strings.ReplaceAll(strings.TrimRight(string(command), "\x00"), "\x00", " ")
+	if text := strings.TrimRight(string(command), "\x00"); strings.Contains(text, "\x00") {
+		p.command = joinCommand(strings.Split(text, "\x00"))
+	} else {
+		p.command = text // one argument, or a name that the program chose
+	}
 	p.system = pid == 1
 	for _, folder := range []string{"/usr/sbin/", "/sbin/", "/usr/lib/systemd/", "/lib/systemd/"} {
 		p.system = p.system || strings.HasPrefix(p.path, folder)

@@ -27,6 +27,7 @@ $ hogport
 
   Your projects
    3000   node (vite)           C:\Users\ada\projects\my-shop
+   5000   python (app.py)       C:\Users\ada\projects\api
    8000*  python (http.server)  C:\Users\ada\projects\notes
 
   Other programs

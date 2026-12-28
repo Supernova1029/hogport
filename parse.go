@@ -143,3 +143,41 @@ func containerOn(port int) string {
 	name, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	return strings.TrimSpace(name)
 }
+
+// splitCommand splits a command into its arguments. Quotes keep an argument
+// with spaces together.
+func splitCommand(command string) []string {
+	var args []string
+	var arg strings.Builder
+	quoted, started := false, false
+	for _, r := range command {
+		switch {
+		case r == '"':
+			quoted, started = !quoted, true
+		case r == ' ' && !quoted:
+			if started {
+				args = append(args, arg.String())
+			}
+			arg.Reset()
+			started = false
+		default:
+			arg.WriteRune(r)
+			started = true
+		}
+	}
+	if started {
+		args = append(args, arg.String())
+	}
+	return args
+}
+
+// joinCommand is the opposite of splitCommand.
+func joinCommand(args []string) string {
+	quoted := make([]string, len(args))
+	for i, arg := range args {
+		if quoted[i] = arg; arg == "" || strings.ContainsAny(arg, " \t\r\n") {
+			quoted[i] = `"` + arg + `"`
+		}
+	}
+	return strings.Join(quoted, " ")
+}

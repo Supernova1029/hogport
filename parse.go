@@ -181,3 +181,35 @@ func joinCommand(args []string) string {
 	}
 	return strings.Join(quoted, " ")
 }
+
+// parseCgroup reads /proc/<pid>/cgroup, and returns the service of systemd
+// that a process belongs to. Only services of the system count: a terminal can
+// be a service of the user, and then all that runs in it would look like one.
+func parseCgroup(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		_, path, _ := cutLast(strings.TrimSpace(line), ":")
+		if !strings.HasPrefix(path, "/system.slice/") {
+			continue
+		}
+		_, unit, _ := cutLast(path, "/")
+		if name, ok := strings.CutSuffix(unit, ".service"); ok {
+			return name
+		}
+	}
+	return ""
+}
+
+// programIn takes the program out of the command of a Windows service. A path
+// with spaces should be in quotes, but often isn't.
+func programIn(command string) string {
+	command = strings.TrimSpace(command)
+	if strings.HasPrefix(command, `"`) {
+		path, _, _ := strings.Cut(command[1:], `"`)
+		return path
+	}
+	if i := strings.Index(strings.ToLower(command), ".exe"); i >= 0 {
+		return command[:i+len(".exe")]
+	}
+	path, _, _ := strings.Cut(command, " ")
+	return path
+}

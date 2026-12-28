@@ -16,11 +16,17 @@ var (
 	iphlpapi = syscall.NewLazyDLL("iphlpapi.dll")
 	kernel32 = syscall.NewLazyDLL("kernel32.dll")
 	ntdll    = syscall.NewLazyDLL("ntdll.dll")
+	advapi32 = syscall.NewLazyDLL("advapi32.dll")
 
 	getExtendedTcpTable       = iphlpapi.NewProc("GetExtendedTcpTable")
 	queryFullProcessImageName = kernel32.NewProc("QueryFullProcessImageNameW")
 	readProcessMemory         = kernel32.NewProc("ReadProcessMemory")
 	ntQueryInformationProcess = ntdll.NewProc("NtQueryInformationProcess")
+	openSCManager             = advapi32.NewProc("OpenSCManagerW")
+	openService               = advapi32.NewProc("OpenServiceW")
+	closeServiceHandle        = advapi32.NewProc("CloseServiceHandle")
+	enumServicesStatusEx      = advapi32.NewProc("EnumServicesStatusExW")
+	queryServiceConfig        = advapi32.NewProc("QueryServiceConfigW")
 )
 
 const (
@@ -107,8 +113,7 @@ func inspect(pid int) process {
 		p.path = syscall.UTF16ToString(path[:size])
 	}
 	p.started = startTime(handle)
-	windows := strings.ToLower(filepath.Clean(os.Getenv("SystemRoot"))) + `\`
-	p.system = pid <= 4 || strings.HasPrefix(strings.ToLower(p.path), windows)
+	p.system = pid <= 4 || isInWindows(p.path)
 	return p
 }
 
@@ -223,6 +228,106 @@ func stopError(err error) error {
 		return errGone
 	}
 	return err
+}
+
+// serviceStatus is ENUM_SERVICE_STATUS_PROCESSW.
+type serviceStatus struct {
+	name, display *uint16
+	status        [7]uint32
+	pid, flags    uint32
+}
+
+// serviceConfig is QUERY_SERVICE_CONFIGW.
+type serviceConfig struct {
+	kind, start, errorControl uint32
+	command, group            *uint16
+	tag                       uint32
+	dependencies, user, title *uint16
+}
+
+// serviceOf returns the Windows service that a program is, if it is one.
+// Services that are a part of Windows don't count: they shouldn't be stopped.
+func serviceOf(p process) string {
+	const connectAndList = 0x1 | 0x4
+	manager, _, _ := openSCManager.Call(0, 0, connectAndList)
+	if manager == 0 {
+		return ""
+	}
+	defer closeServiceHandle.Call(manager)
+
+	const (
+		programs = 0x30 // not drivers
+		running  = 0x1
+	)
+	var size, count uint32
+	var table []uint64 // for its alignment
+	for try := 0; ; try++ {
+		var first unsafe.Pointer
+		if len(table) > 0 {
+			first = unsafe.Pointer(&table[0])
+		}
+		var resume uint32
+		ok, _, err := enumServicesStatusEx.Call(manager, 0, programs, running, uintptr(first), uintptr(len(table)*8),
+			uintptr(unsafe.Pointer(&size)), uintptr(unsafe.Pointer(&count)), uintptr(unsafe.Pointer(&resume)), 0)
+		if ok != 0 {
+			break
+		}
+		if err != syscall.ERROR_MORE_DATA || try == 5 {
+			return ""
+		}
+		table = make([]uint64, len(table)+int(size)/8+128) // size is what is still missing
+	}
+	if count == 0 {
+		return ""
+	}
+	for _, one := range unsafe.Slice((*serviceStatus)(unsafe.Pointer(&table[0])), count) {
+		if one.pid == 0 || int(one.pid) != p.pid && int(one.pid) != p.parent {
+			continue
+		}
+		path := servicePath(manager, one.name)
+		if path == "" || isInWindows(path) {
+			continue
+		}
+		// Some services start the program that does the work, like PostgreSQL.
+		// Others start programs of their own, which come from somewhere else.
+		if int(one.pid) == p.pid || p.path == "" || strings.EqualFold(filepath.Dir(p.path), filepath.Dir(path)) {
+			return textAt(one.name)
+		}
+	}
+	return ""
+}
+
+// servicePath returns the program that a service runs.
+func servicePath(manager uintptr, name *uint16) string {
+	const queryConfig = 0x1
+	service, _, _ := openService.Call(manager, uintptr(unsafe.Pointer(name)), queryConfig)
+	if service == 0 {
+		return ""
+	}
+	defer closeServiceHandle.Call(service)
+	buffer := make([]uint64, 1024) // 8 KB, the most that Windows accepts
+	var size uint32
+	if ok, _, _ := queryServiceConfig.Call(service, uintptr(unsafe.Pointer(&buffer[0])), uintptr(len(buffer)*8), uintptr(unsafe.Pointer(&size))); ok == 0 {
+		return ""
+	}
+	return programIn(textAt((*serviceConfig)(unsafe.Pointer(&buffer[0])).command))
+}
+
+func textAt(text *uint16) string {
+	if text == nil {
+		return ""
+	}
+	size := 0
+	for *(*uint16)(unsafe.Add(unsafe.Pointer(text), 2*size)) != 0 {
+		size++
+	}
+	return syscall.UTF16ToString(unsafe.Slice(text, size))
+}
+
+// isInWindows reports whether a program is in the folder of Windows.
+func isInWindows(path string) bool {
+	windows := strings.ToLower(filepath.Clean(os.Getenv("SystemRoot"))) + `\`
+	return strings.HasPrefix(strings.ToLower(path), windows)
 }
 
 func reservedRange(port int) (from, to int, found bool) {

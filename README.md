@@ -67,6 +67,7 @@ For ports, the exit code is 0 if all are free at the end, 1 if one is still in u
 Hogport tells you what to do instead:
 
 - **Docker:** it names the container and the command to stop it, because stopping Docker's own program would stop all your containers.
+- **Services:** databases and web servers often run as a service of Windows or Linux, which starts them again. It names the service and the command to stop it.
 - **Reserved by Windows:** sometimes no program uses a port, but you still get "access denied". Windows reserves ports for Hyper-V, WSL and Docker without telling you.
 - **It comes back:** tools like nodemon start a server again when it stops. Hogport notices, and shows which program does it.
 - **AirPlay on a Mac:** it uses port 5000 and 7000. You can turn it off in the settings.

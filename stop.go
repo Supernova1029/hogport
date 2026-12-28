@@ -40,7 +40,7 @@ func showPort(s *screen, port int, stop bool, ask func(string) bool) int {
 	code := 0
 	for _, one := range uses {
 		s.describe(one)
-		if reason, advice := handsOff(one); reason != "" {
+		if reason, advice := handsOff(one, serviceOf(one.process)); reason != "" {
 			s.say("%s", reason)
 			for _, line := range advice {
 				s.say("%s", line)
@@ -164,8 +164,9 @@ func waitClosed(u use, patience time.Duration) bool {
 	return false
 }
 
-// handsOff gives a reason not to stop a program, and what to do instead.
-func handsOff(u use) (string, []string) {
+// handsOff gives a reason not to stop a program, and what to do instead. The
+// service is the name of the one that the program is, if it is one.
+func handsOff(u use, service string) (string, []string) {
 	name := strings.ToLower(u.name)
 	switch {
 	case strings.Contains(name, "docker") || name == "vpnkit" || u.pid == 0:
@@ -187,6 +188,12 @@ func handsOff(u use) (string, []string) {
 	case runtime.GOOS == "windows" && u.pid == 4 && u.port != 139 && u.port != 445:
 		return "Windows itself has the port open for another program, often IIS.",
 			[]string{"To see which: netsh http show servicestate"}
+	case service != "" && runtime.GOOS == "windows":
+		return "It is the Windows service " + service + ".",
+			[]string{"To stop it: net stop \"" + service + "\"", "Do that in a terminal that you opened with \"Run as administrator\"."}
+	case service != "":
+		return "It is the service " + service + ", which the system may start again.",
+			[]string{"To stop it: sudo systemctl stop " + service}
 	case u.system && runtime.GOOS == "linux":
 		return "It is a part of the system, so hogport won't stop it.",
 			[]string{"If it is a service that you installed, use: sudo systemctl stop <name>"}
